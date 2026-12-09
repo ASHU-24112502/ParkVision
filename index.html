@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ParkVision · Parking occupancy</title>
+<style>
+:root{color-scheme:dark;--ink:#edf5f3;--muted:#a6b6b2;--line:#293d39;--panel:#142320;--accent:#a8f27f}
+*{box-sizing:border-box}body{margin:0;background:#0b1715;color:var(--ink);font:15px system-ui,sans-serif}header{border-bottom:1px solid var(--line);padding:18px max(24px,calc((100% - 1220px)/2));font-size:20px;font-weight:750;white-space:nowrap}header span{color:var(--accent);margin-right:10px}main{max-width:1268px;margin:auto;padding:30px 24px 54px}h1{font-size:clamp(28px,5vw,48px);margin:0 0 8px;letter-spacing:-.045em}p{color:var(--muted);line-height:1.5}h2{font-size:17px;margin:0 0 12px}h3{font-size:14px;margin:18px 0 8px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:18px;margin-top:25px}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:17px}.toolbar,.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.toolbar{justify-content:space-between;margin-bottom:12px}button,.button{font:inherit;border:1px solid #425752;border-radius:8px;padding:8px 11px;color:var(--ink);background:#1b302a;cursor:pointer;text-decoration:none}button:disabled{opacity:.45;cursor:default}.primary{background:var(--accent);color:#122214;border-color:var(--accent);font-weight:750}.stage{position:relative;min-height:280px;display:grid;place-items:center;background:#0a1412;border:1px dashed #405650;border-radius:10px;overflow:hidden;text-align:center}.stage canvas,.stage img{display:block;width:100%;height:auto}.stage canvas{cursor:crosshair;touch-action:manipulation}.stage [hidden],[hidden]{display:none!important}.placeholder{padding:24px}.metric-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.metric{padding:10px 6px;background:#0d1b18;border-radius:8px;text-align:center}.metric strong{display:block;font-size:23px}.metric small{color:var(--muted)}.available{color:#a8f27f}.occupied{color:#ff969d}label.range{display:block;margin-top:16px}input[type=range]{width:100%;accent-color:var(--accent)}.status{min-height:24px;margin-bottom:8px}.error{color:#ff969d}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:8px 3px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:12px}.rows{max-height:310px;overflow:auto}.exports{margin-top:12px}.tabs{margin-top:12px}.tabs button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}@media(max-width:800px){.layout{grid-template-columns:1fr}.stage{min-height:200px}}
+.metric-grid{grid-template-columns:repeat(2,1fr)}.uncertain{color:#f7b84b}
+</style>
+</head>
+<body><header><span aria-hidden="true">◩</span>ParkVision</header>
+<main>
+<h1>Parking occupancy</h1>
+<p>Upload a parking-lot photo to detect bays and count available and occupied spaces.</p>
+<div class="layout">
+<section class="card">
+<div class="toolbar"><h2>Parking image</h2><div class="actions">
+<button id="upload">Upload image</button><input hidden id="imageFile" type="file" accept="image/jpeg,image/png,image/webp,image/avif,.avif">
+<button id="load">Load layout</button><input hidden id="layoutFile" type="file" accept=".json,application/json">
+</div></div>
+<div class="stage"><div class="placeholder" id="placeholder"><strong>Choose a parking lot image</strong><p>Use a fixed camera angle with visible parking bay boundaries.</p></div>
+<canvas id="canvas" hidden aria-label="Click four corners to mark each parking bay"></canvas>
+<img id="result" hidden alt="Parking spaces outlined and labeled by occupancy">
+</div>
+<div class="actions tabs"><button id="edit" aria-pressed="true" disabled>Edit layout</button><button id="view" aria-pressed="false" disabled>View result</button><button id="undo" disabled>Undo</button><button id="clear" disabled>Clear layout</button><button id="save" disabled>Save layout</button></div>
+<p class="status" id="status" role="status">Select a photo to begin.</p>
+</section>
+<aside class="card"><h2>Space summary</h2>
+<div class="metric-grid"><div class="metric"><strong id="total">0</strong><small>Marked</small></div><div class="metric available"><strong id="available">—</strong><small>Available</small></div><div class="metric occupied"><strong id="occupied">—</strong><small>Occupied</small></div><div class="metric uncertain"><strong id="uncertain">—</strong><small>Uncertain</small></div></div>
+<label class="range" for="confidence">Detection threshold <output id="confidenceValue">0.25</output></label>
+<input id="confidence" type="range" min=".05" max=".90" step=".05" value=".25">
+<button class="primary" id="analyze" disabled>Detect bays and analyze</button>
+<div id="results" hidden><h3>Bay results</h3><div class="rows"><table><thead><tr><th>Bay</th><th>Status</th><th>Vehicle</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="actions exports"><button id="downloadImage">Download PNG</button><button id="downloadCsv">Download CSV</button></div></div>
+</aside></div></main>
+<script>
+const $ = id => document.getElementById(id);
+const canvas = $('canvas'), ctx = canvas.getContext('2d');
+let source, file, bays = [], draft = [], report, busy = false, resultMode = false;
+let manualLayout = false;
+function message(value, error = false) {
+  $('status').textContent = value;
+  $('status').classList.toggle('error', error);
+}
+function render() {
+  $('placeholder').hidden = Boolean(source);
+  canvas.hidden = !source || resultMode;
+  $('result').hidden = !resultMode;
+  $('edit').disabled = busy || !source;
+  $('view').disabled = busy || !report || !!draft.length;
+  $('edit').setAttribute('aria-pressed', String(!resultMode));
+  $('view').setAttribute('aria-pressed', String(resultMode));
+  for (const id of ['undo','clear']) $(id).disabled = busy || resultMode || !(bays.length || draft.length);
+  $('save').disabled = !bays.length || busy;
+  $('analyze').disabled = busy || !source || !!draft.length;
+  $('analyze').textContent = manualLayout ? 'Analyze marked bays' : 'Analyze image automatically';
+  $('upload').disabled = $('load').disabled = $('confidence').disabled = busy;
+  $('total').textContent = report ? report.total ?? '\u2014' : bays.length;
+  $('results').hidden = !report?.spaces.length;
+  for (const status of ['available', 'occupied', 'uncertain']) {
+    $(status).textContent = report?.[status] ?? '\u2014';
+  }
+  if (!source || resultMode) return;
+  const w = canvas.width, h = canvas.height;
+  ctx.drawImage(source, 0, 0, w, h);
+  for (const [index, points] of [...bays, draft].entries()) {
+    if (!points.length) continue;
+    ctx.beginPath();
+    points.forEach(([x,y], i) => i ? ctx.lineTo(x*w,y*h) : ctx.moveTo(x*w,y*h));
+    ctx.lineWidth = Math.max(2, w / 450);
+    ctx.strokeStyle = points.length === 4 ? '#62cfff' : '#ffdc8d';
+    if (points.length === 4) {
+      ctx.closePath();
+      ctx.fillStyle = '#62cfff40';
+      ctx.fill();
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#f7fff1';
+    for (const [x,y] of points) { ctx.beginPath(); ctx.arc(x*w,y*h,ctx.lineWidth+2,0,2*Math.PI); ctx.fill(); }
+    if (points.length === 4) {
+      const [x,y] = points.reduce(([a,b],[c,d]) => [a+c/4,b+d/4],[0,0]);
+      ctx.font = 'bold ' + Math.max(16,w/65) + 'px system-ui';
+      ctx.fillText('P'+String(index+1).padStart(2,'0'), x*w, y*h);
+    }
+  }
+}
+function invalidate() { report = null; resultMode = false; $('result').removeAttribute('src'); }
+function instruction() {
+  message(draft.length ? 'Bay ' + (bays.length + 1) + ' · ' + draft.length + ' of 4 corners marked.' :
+    bays.length ? 'Click four corners to add a bay, or choose Analyze marked bays.' :
+    'Analyze automatically, load a saved layout, or click four corners to add a bay.');
+}
+function ordered(points) {
+  if (!Array.isArray(points) || points.length !== 4 ||
+      points.some(p => !Array.isArray(p) || p.length !== 2 || p.some(v => !Number.isFinite(v) || v < 0 || v > 1)))
+    throw Error('Every bay must contain four normalized [x, y] points.');
+  const [x,y] = points.reduce(([a,b],[c,d]) => [a+c/4,b+d/4],[0,0]);
+  const sorted = [...points].sort((a,b) => Math.atan2(a[1]-y,a[0]-x)-Math.atan2(b[1]-y,b[0]-x));
+  let twiceArea = 0;
+  for (let i = 0; i < 4; i++) {
+    const [a,b] = sorted[i], [c,d] = sorted[(i+1)%4], [e,f] = sorted[(i+2)%4];
+    if ((c-a)*(f-d)-(d-b)*(e-c) <= 0) throw Error('Choose four distinct outer corners.');
+    twiceArea += a*d - b*c;
+  }
+  if (twiceArea < .00002) throw Error('This bay is too small.');
+  return sorted;
+}
+$('upload').onclick = () => $('imageFile').click();
+$('load').onclick = () => $('layoutFile').click();
+$('imageFile').onchange = async event => {
+  const selected = event.target.files[0]; event.target.value = '';
+  if (!selected) return;
+  const url = URL.createObjectURL(selected);
+  busy = true; render();
+  try {
+    if (selected.size > 25 * 1024 * 1024) throw Error('Choose an image smaller than 25 MB.');
+    const image = new Image(); image.src = url; await image.decode();
+    if (image.naturalWidth * image.naturalHeight > 24000000) throw Error('Use an image with at most 24 megapixels.');
+    const scale = Math.min(1, 1920 / Math.max(image.naturalWidth,image.naturalHeight));
+    canvas.width = Math.round(image.naturalWidth*scale); canvas.height = Math.round(image.naturalHeight*scale);
+    source = image; file = selected; bays = []; draft = []; manualLayout = false; invalidate();
+    busy = false; render();
+    await runAnalysis();
+  } catch (error) { message(error.message || 'Could not open this image.', true); }
+  finally { URL.revokeObjectURL(url); busy = false; render(); }
+};
+$('layoutFile').onchange = async event => {
+  const selected = event.target.files[0]; event.target.value = '';
+  if (!selected) return;
+  busy = true; render();
+  try {
+    if (!source) throw Error('Upload the parking image before loading its layout.');
+    const data = JSON.parse(await selected.text());
+    if (!Array.isArray(data) || data.length < 1 || data.length > 200) throw Error('A layout needs 1–200 parking bays.');
+    bays = data.map(ordered); draft = []; manualLayout = true; invalidate();
+    busy = false; render();
+    await runAnalysis();
+  } catch (error) { message(error.message,true); }
+  finally { busy = false; render(); }
+};
+canvas.onclick = async event => {
+  if (busy || bays.length >= 200) return;
+  const r = canvas.getBoundingClientRect();
+  draft.push([(event.clientX-r.left)/r.width,(event.clientY-r.top)/r.height]);
+  instruction();
+  if (draft.length === 4) {
+    try { bays.push(ordered(draft)); }
+    catch (error) { draft.pop(); message(error.message,true); render(); return; }
+    draft = []; manualLayout = true;
+    await runAnalysis(true);
+    return;
+  }
+  render();
+};
+$('undo').onclick = () => { if (draft.length) draft.pop(); else { bays.pop(); manualLayout = !!bays.length; } invalidate(); instruction(); render(); };
+$('clear').onclick = () => { bays = []; draft = []; manualLayout = false; invalidate(); instruction(); render(); };
+$('edit').onclick = () => { resultMode = false; instruction(); render(); };
+$('view').onclick = () => { resultMode = true; showResultStatus(report); render(); };
+function showResultStatus(value) {
+  if (value.scene === 'model_required' || value.method === 'vehicles') {
+    message('Vehicle scan complete. Install a parking-space model to recognize parking scenes and estimate occupancy automatically.');
+  } else if (value.scene === 'unrecognized') {
+    if (value.bay_candidates === 0) {
+      message('No marked parking area detected. If this is a parking lot, try a clearer photo of the spaces.');
+    } else {
+      message('Parking area could not be verified. Try a photo showing several clearly marked spaces.');
+    }
+  } else if (value.method === 'model') {
+    message('Parking area detected. Green = available, red = occupied, amber = uncertain, blue = vehicle.');
+  } else {
+    const summary = value.automatic ? 'Found ' + value.total + ' bay candidates. ' : '';
+    message(summary + 'Red = occupied. Amber = occupancy uncertain.');
+  }
+}
+function download(data,name) { const link = document.createElement('a'); link.href = data; link.download = name; link.click(); }
+function downloadText(text,name,type) {
+  const url = URL.createObjectURL(new Blob([text],{type}));
+  download(url,name); setTimeout(() => URL.revokeObjectURL(url),1000);
+}
+$('save').onclick = () => downloadText(JSON.stringify(bays,null,2),'parking_layout.json','application/json');
+$('downloadImage').onclick = () => download($('result').src,'parkvision_result.png');
+$('downloadCsv').onclick = () => downloadText(report.csv,'parkvision_results.csv','text/csv');
+$('confidence').oninput = event => { $('confidenceValue').textContent = Number(event.target.value).toFixed(2); invalidate(); if(source) instruction(); render(); };
+async function runAnalysis(keepDrawing = false) {
+  if (busy || !file || draft.length) return;
+  busy = true;
+  invalidate();
+  message(manualLayout ? 'Checking vehicles inside marked bays…' : 'Analyzing image…');
+  render();
+  try {
+    const data = new FormData();
+    data.append('image',file);
+    if (manualLayout) data.append('layout',JSON.stringify(bays));
+    data.append('confidence',$('confidence').value);
+    const response = await fetch('/api/analyze',{method:'POST',body:data,cache:'no-store'});
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+      throw Error('ParkVision did not return analysis results. Check the Flask terminal and reload the page.');
+    }
+    const value = await response.json();
+    if (!response.ok) throw Error(value.error || 'Analysis failed.');
+    if (!Array.isArray(value.spaces) || !Array.isArray(value.layout) ||
+        (!Number.isInteger(value.uncertain) && value.uncertain !== null)) {
+      throw Error('An older ParkVision server is responding. Stop the previous server with Ctrl+C, run python app.py from the current project folder, and reload.');
+    }
+    if (!manualLayout) bays = value.layout.map(ordered);
+    $('result').src = 'data:image/png;base64,' + value.image;
+    $('rows').replaceChildren(...value.spaces.map(row => {
+      const tr = document.createElement('tr');
+      for (const key of ['space','status','vehicle']) {
+        const td = tr.insertCell(); td.textContent = row[key] || '—';
+        if (key === 'status') td.className = row[key].toLowerCase();
+      }
+      return tr;
+    }));
+    report = value; resultMode = !keepDrawing;
+    if (keepDrawing) {
+      message(value.occupied + ' occupied, ' + value.available + ' available, ' + value.uncertain +
+        ' uncertain. Draw another bay or select View result.');
+    } else showResultStatus(value);
+  } catch (error) { message(error.message,true); }
+  finally { busy = false; render(); }
+}
+$('analyze').onclick = () => runAnalysis();
+render();
+</script></body></html>

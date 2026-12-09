@@ -1,0 +1,65 @@
+[
+  {
+    "image": "images/train/f586827c26e4dce9868b5d28405d629551f133154f22294b2facab2c59e57178.png",
+    "labels": "labels/train/f586827c26e4dce9868b5d28405d629551f133154f22294b2facab2c59e57178.txt",
+    "group": "fixture-0-0",
+    "split": "train",
+    "scene": "overhead-parking"
+  },
+  {
+    "image": "images/train/12d457375da897db540e9b0d22e54437bbcf8547921dc4a8df089ec55bfd54bd.png",
+    "labels": "labels/train/12d457375da897db540e9b0d22e54437bbcf8547921dc4a8df089ec55bfd54bd.txt",
+    "group": "fixture-0-1",
+    "split": "train",
+    "scene": "road"
+  },
+  {
+    "image": "images/train/d5b46a4999bdf3562fe37d94d118a9e4050346f6ca8ec965ae3eb938b98c5060.png",
+    "labels": "labels/train/d5b46a4999bdf3562fe37d94d118a9e4050346f6ca8ec965ae3eb938b98c5060.txt",
+    "group": "fixture-0-2",
+    "split": "train",
+    "scene": "close-up"
+  },
+  {
+    "image": "images/val/62b266e34d5ac9bbdaabf78796a24d9ccaa8e4317a0f54d936be0da30ceadf8a.png",
+    "labels": "labels/val/62b266e34d5ac9bbdaabf78796a24d9ccaa8e4317a0f54d936be0da30ceadf8a.txt",
+    "group": "fixture-1-0",
+    "split": "val",
+    "scene": "overhead-parking"
+  },
+  {
+    "image": "images/val/2916ca7883529fea3b9e7401dfeb818ad0a33e9d4e8f54a88c6a3d211ca978e6.png",
+    "labels": "labels/val/2916ca7883529fea3b9e7401dfeb818ad0a33e9d4e8f54a88c6a3d211ca978e6.txt",
+    "group": "fixture-1-1",
+    "split": "val",
+    "scene": "road"
+  },
+  {
+    "image": "images/val/452b50cebbce96bff4bc9e3b18369028e31442652d853466a2f1d4a630f5110a.png",
+    "labels": "labels/val/452b50cebbce96bff4bc9e3b18369028e31442652d853466a2f1d4a630f5110a.txt",
+    "group": "fixture-1-2",
+    "split": "val",
+    "scene": "close-up"
+  },
+  {
+    "image": "images/test/145cdfd1bb0722a2358e8a6b0add17f2b61dce083d4a1fd8df8da1735689bf5b.png",
+    "labels": "labels/test/145cdfd1bb0722a2358e8a6b0add17f2b61dce083d4a1fd8df8da1735689bf5b.txt",
+    "group": "fixture-2-0",
+    "split": "test",
+    "scene": "overhead-parking"
+  },
+  {
+    "image": "images/test/1edf21de8974e87801dd5bfef4bd997ecd2e37b3901c0dfd20c13bcd913b37a9.png",
+    "labels": "labels/test/1edf21de8974e87801dd5bfef4bd997ecd2e37b3901c0dfd20c13bcd913b37a9.txt",
+    "group": "fixture-2-1",
+    "split": "test",
+    "scene": "road"
+  },
+  {
+    "image": "images/test/ab8ab655f35c077aac164ab3cdc09c56eab65696e69793760fea2e5cc8a877f7.png",
+    "labels": "labels/test/ab8ab655f35c077aac164ab3cdc09c56eab65696e69793760fea2e5cc8a877f7.txt",
+    "group": "fixture-2-2",
+    "split": "test",
+    "scene": "close-up"
+  }
+]
