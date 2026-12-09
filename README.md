@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # ParkVision · Smart Parking Space Detection
 
 ## Run the local web app
@@ -115,3 +116,7 @@ Save the map as `labels.json`. Put the images in a folder called `test_images` a
 ```
 
 The evaluation reports bay-level accuracy, occupied-space precision, recall and F1, and counts of false occupied and false available predictions. A balanced test set with several independent captures is more informative than many almost identical frames. The 95% target is unverified until evaluated on labeled parking images.
+=======
+# ParkVision
+This project uses Computer Vision to identify available and occupied parking spaces from an image or live CCTV/video feed.
+>>>>>>> origin/main
